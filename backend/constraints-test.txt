@@ -1,0 +1,16 @@
+fastapi==0.168.0
+uvicorn==0.56.0
+pydantic==2.14.4
+pillow==13.0.0
+numpy==2.5.5
+pytest==9.2.0
+httpx==0.29.0
+starlette==1.10.0
+
+
+
+
+
+
+
+
