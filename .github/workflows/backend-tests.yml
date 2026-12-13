@@ -23,7 +23,6 @@ jobs:
       WBS_ANNOTATOR: local
       WBS_ILLUSTRATOR: builtin
       WBS_TTS_PROVIDER: silent
-      WBS_WORKSPACE: ${{ runner.temp }}/wbs-test-workspace
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -34,4 +33,6 @@ jobs:
       - name: Install backend test dependencies
         run: python -m pip install -e ".[dev]" -c constraints-test.txt
       - name: Run backend tests
+        env:
+          WBS_WORKSPACE: ${{ runner.temp }}/wbs-test-workspace
         run: python -m pytest -q -p no:cacheprovider
