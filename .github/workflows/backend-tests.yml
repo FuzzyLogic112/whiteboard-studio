@@ -1,0 +1,37 @@
+name: Backend tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      WBS_ANNOTATOR: local
+      WBS_ILLUSTRATOR: builtin
+      WBS_TTS_PROVIDER: silent
+      WBS_WORKSPACE: ${{ runner.temp }}/wbs-test-workspace
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/constraints-test.txt
+      - name: Install backend test dependencies
+        run: python -m pip install -e ".[dev]" -c constraints-test.txt
+      - name: Run backend tests
+        run: python -m pytest -q -p no:cacheprovider
