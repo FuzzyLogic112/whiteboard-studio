@@ -6,11 +6,3 @@ numpy==2.5.5
 pytest==9.2.0
 httpx==0.29.0
 starlette==1.10.0
-
-
-
-
-
-
-
-
