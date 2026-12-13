@@ -255,9 +255,10 @@ index-tts 的虚拟环境里。参考音频始终留在跑模型的那台机器�
 ## 待办与已知问题
 
 一次代码审查列出的六项，带实测数据，见
-[docs/known-issues.md](./docs/known-issues.md)——其中最要紧的两条是**没有 CI**
-（后端 152 个 `test_` 函数、含参数化共 154 个用例不会自动跑；本仓库没有测试 CI）和**分镜数量没有上限**（2 万字能切出 400 镜，开 AI 配图
-就是 400 次生图调用，界面上没有任何提示）。
+[docs/known-issues.md](./docs/known-issues.md)。后端测试 CI 已于 2026-12-13 补上
+（见下面的「开发」），但 renderer / web 的 typecheck / build 尚未纳入 CI；仍最要紧的
+是**分镜数量没有上限**（2 万字能切出 400 镜，开 AI 配图就是 400 次生图调用，
+界面上没有任何提示）。
 
 ## 设计说明
 
@@ -267,12 +268,23 @@ index-tts 的虚拟环境里。参考音频始终留在跑模型的那台机器�
 ## 开发
 
 ```bash
-cd backend  && pytest              # 152 个 test_ 函数，含参数化共 154 个用例；无测试 CI
-cd renderer && npm run typecheck
-cd web      && npm run build
+cd backend
+python -m pip install -e ".[dev]" -c constraints-test.txt
+python -m pytest -q -p no:cacheprovider  # 152 个 test_ 函数，含参数化共 154 个用例
+cd ../renderer && npm run typecheck
+cd ../web      && npm run build
 ```
 
-外部服务相关的用例全部对着实现同一契约的 mock 服务跑，不打真实接口、不花钱。
+GitHub Actions 的 `Backend tests` 会在 push 到 `main` 或 pull request 时，于 Ubuntu、
+Python 3.12 下进入 `backend/`，固定 local / builtin / silent 配置，按上面的约束安装
+并运行全量后端 pytest。2026-12-13，本地 Linux、Python 3.12.3 为 154 passed；
+[Actions Backend tests #2](https://github.com/FuzzyLogic112/whiteboard-studio/actions/runs/49072513636)
+为 154 passed, 1 warning in 23.20s。后续状态以 Actions 为准。
+
+这只是后端测试 CI：不覆盖 renderer / web 的 typecheck / build，也不验证真实
+Remotion / Chromium / ffmpeg / IndexTTS 或外部 API。`pyproject.toml` 声明 Python
+>= 3.11，但 CI 只跑 3.12，未验证 3.11 下限。外部服务相关的用例全部对着实现同一
+契约的 mock 服务跑，不打真实接口、不花钱。
 
 ## 许可证
 

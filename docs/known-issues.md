@@ -1,28 +1,38 @@
 # 待办与已知问题
 
-一次代码审查的结果，按投入产出比排序。**都还没动手**——记在这里是为了把当时的
-实测数据一并留下，省得以后重新查一遍。
+一次代码审查的结果，按投入产出比排序。除第 1 条的后端测试 CI 已于 2026-12-13
+补上外，**其余都还没动手**——记在这里是为了把当时的实测数据一并留下，省得以后
+重新查一遍。
 
 每条都写了：问题是什么、怎么验出来的、影响、以及打算怎么改。
 
 ---
 
-## 1. 没有 CI，154 个测试不会自动跑
+## 1. 后端测试已有 CI，前端检查尚未纳入
 
-**现状**：`.github/workflows/` 下只有 `pages.yml`（发布展示页）。推代码不跑测试。
-
-**影响**：测试覆盖了分镜、分词、标注、矢量化、配图、接口契约和三个外部服务的
-mock，但没有任何东西保证它们还是绿的。最容易悄悄退化的地方。
-
-**怎么改**：加一个 `ci.yml`，push 和 PR 时跑三件事：
+**现状**：`.github/workflows/` 下有 `pages.yml`（发布展示页）和
+`backend-tests.yml`。后者在 push 到 `main` 或 pull request 时，于 Ubuntu、
+Python 3.12 下进入 `backend/`，固定 local / builtin / silent 配置，运行：
 
 ```bash
-cd backend  && pytest
-cd renderer && npx tsc --noEmit
-cd web      && npm run build
+python -m pip install -e ".[dev]" -c constraints-test.txt
+python -m pytest -q -p no:cacheprovider
 ```
 
-注意 `backend` 依赖 numpy 和 Pillow（矢量化要用），要装完整依赖而不是只装 fastapi。
+后端有 152 个 `test_` 函数，含参数化共 154 个用例。2026-12-13，本地 Linux、
+Python 3.12.3 全量后端为 154 passed；[GitHub Actions Backend tests #2](https://github.com/FuzzyLogic112/whiteboard-studio/actions/runs/49072513636)
+为 154 passed, 1 warning in 23.20s。后续状态以 Actions 为准。
+
+**剩余影响**：CI 只覆盖后端 pytest，不覆盖 renderer / web 的 typecheck / build，
+也不验证真实 Remotion / Chromium / ffmpeg / IndexTTS 或外部 API。
+`pyproject.toml` 声明 Python >= 3.11，但 CI 只跑 3.12，未验证 3.11 下限。
+
+**怎么改**：后续若扩展 CI，再单独加入前端检查，并决定是否增加 Python 3.11：
+
+```bash
+cd renderer && npm run typecheck
+cd web      && npm run build
+```
 
 ---
 
