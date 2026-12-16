@@ -4,6 +4,8 @@
 
 [静态展示页](https://fuzzylogic112.github.io/whiteboard-studio/)（含默认配置的 17 秒演示与分镜编辑图；展示页本身不是可运行应用，运行需本地 Python 后端与渲染进程）
 
+![whiteboard-studio 静态展示页：默认配置 17 秒演示（2026-12-16 捕获，展示页不是可运行应用）](docs/showcase.png)
+
 ```
 文稿  ──▶  分镜切分  ──▶  关键词 + 简笔画  ──▶  笔迹
                               │                 │
