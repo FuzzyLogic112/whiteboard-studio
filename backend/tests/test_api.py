@@ -66,6 +66,19 @@ def test_preview_rejects_empty_script(client):
     assert client.post("/api/preview", json={"text": "   "}).status_code == 400
 
 
+def test_partial_file_is_not_downloadable_after_failed_render(client, monkeypatch):
+    def fail_render(plan, job_dir, settings, on_log=None):
+        (job_dir / "output.mp4").write_bytes(b"partial")
+        raise RuntimeError("render stopped")
+
+    monkeypatch.setattr(jobs_module, "render_video", fail_render)
+    created = client.post("/api/jobs", json={"text": SCRIPT}).json()
+    finished = _wait_for(client, created["id"])
+    assert finished["status"] == "failed"
+    assert not finished["has_video"]
+    assert client.get(f"/api/jobs/{created['id']}/video").status_code == 409
+
+
 def test_concept_catalog_has_paths_for_thumbnails(client):
     concepts = client.get("/api/concepts").json()["concepts"]
     assert len(concepts) > 30

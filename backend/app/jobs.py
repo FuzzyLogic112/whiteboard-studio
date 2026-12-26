@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -66,6 +67,15 @@ class Job:
     def video_path(self) -> Path:
         return self.dir / "output.mp4"
 
+    @property
+    def has_video(self) -> bool:
+        if self.status != JobStatus.DONE:
+            return False
+        try:
+            return self.video_path.is_file() and self.video_path.stat().st_size > 0
+        except OSError:
+            return False
+
     def view(self) -> JobView:
         return JobView(
             id=self.id,
@@ -79,7 +89,7 @@ class Job:
             duration_seconds=(
                 round(self.plan.total_frames / self.plan.fps, 2) if self.plan else 0.0
             ),
-            has_video=self.video_path.exists(),
+            has_video=self.has_video,
         )
 
     # -- 落盘 ---------------------------------------------------------------
@@ -98,9 +108,12 @@ class Job:
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
-        (self.dir / "state.json").write_text(
+        state = self.dir / "state.json"
+        temp = self.dir / "state.json.tmp"
+        temp.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        temp.replace(state)
 
     @classmethod
     def restore(cls, job_dir: Path) -> Optional["Job"]:
@@ -109,7 +122,21 @@ class Job:
             return None
         try:
             data = json.loads(state_file.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
+        except (ValueError, OSError):
+            return None
+        if not isinstance(data, dict) or not isinstance(data.get("id"), str) or not data["id"]:
+            return None
+        for field in ("created_at", "updated_at", "progress"):
+            if field in data and (not isinstance(data[field], (int, float)) or not math.isfinite(data[field])):
+                return None
+        if not isinstance(data.get("message", ""), str):
+            return None
+        if data.get("error") is not None and not isinstance(data["error"], str):
+            return None
+        try:
+            overrides = [SceneOverride(**o) for o in data.get("overrides", [])]
+            status = JobStatus(data.get("status", JobStatus.PENDING.value))
+        except (ValueError, TypeError):
             return None
 
         job = cls(
@@ -117,7 +144,7 @@ class Job:
             data.get("text", ""),
             data.get("template", "minimal"),
             job_dir,
-            [SceneOverride(**o) for o in data.get("overrides", [])],
+            overrides,
         )
         job.progress = data.get("progress", 0.0)
         job.message = data.get("message", "")
@@ -125,18 +152,20 @@ class Job:
         job.created_at = data.get("created_at", time.time())
         job.updated_at = data.get("updated_at", job.created_at)
 
-        status = JobStatus(data.get("status", JobStatus.PENDING.value))
         # 进程重启时没跑完的任务不会自动续跑，标成失败比一直显示「渲染中」诚实
         if status not in (JobStatus.DONE, JobStatus.FAILED):
             status = JobStatus.FAILED
             job.error = "服务重启，任务已中断"
+            job.message = job.error
         job.status = status
 
         plan_file = job_dir / "plan.json"
         if plan_file.exists():
             try:
-                job.plan = RenderPlan.model_validate_json(plan_file.read_text(encoding="utf-8"))
-            except ValueError:
+                plan = RenderPlan.model_validate_json(plan_file.read_text(encoding="utf-8"))
+                if plan.fps > 0:
+                    job.plan = plan
+            except (ValueError, OSError):
                 pass
         return job
 

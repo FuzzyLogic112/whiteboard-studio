@@ -1,4 +1,9 @@
-from app.jobs import _parse_render_percent
+import json
+from dataclasses import replace
+
+from app.config import settings
+from app.jobs import Job, JobStore, _parse_render_percent
+from app.models import JobStatus
 from app.pipeline.tts.base import MIN_SCENE_SECONDS, estimate_duration
 
 
@@ -27,3 +32,34 @@ def test_short_text_gets_minimum_duration():
 
 def test_duration_grows_with_length():
     assert estimate_duration("字" * 40) > estimate_duration("字" * 10)
+
+
+def test_bad_saved_job_does_not_hide_the_rest(tmp_path):
+    cfg = replace(settings, workspace=tmp_path)
+    valid = Job("valid", "text", "minimal", cfg.jobs_dir / "valid")
+    valid.update(status=JobStatus.DONE, progress=1.0)
+    for name, state in (
+        ("incomplete", {}),
+        ("unsupported", {"id": "unsupported", "status": "unknown"}),
+        ("bad_time", {"id": "bad_time", "created_at": "unknown"}),
+        ("not_object", []),
+        ("bad_override", {"id": "bad_override", "overrides": [None]}),
+    ):
+        folder = cfg.jobs_dir / name
+        folder.mkdir()
+        (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    store = JobStore(cfg)
+    try:
+        assert [job.view().id for job in store.list()] == ["valid"]
+    finally:
+        store.shutdown()
+
+
+def test_interrupted_job_is_failed_without_video(tmp_path):
+    job = Job("example", "text", "minimal", tmp_path)
+    job.update(status=JobStatus.RENDERING, progress=0.8, message="渲染中")
+    job.video_path.write_bytes(b"partial")
+    restored = Job.restore(tmp_path)
+    assert restored.status == JobStatus.FAILED
+    assert restored.message != "渲染中"
+    assert not restored.view().has_video
