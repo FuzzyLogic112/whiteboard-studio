@@ -179,6 +179,6 @@ def get_video(job_id: str) -> FileResponse:
     job = _store().get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="任务不存在")
-    if not job.video_path.exists():
+    if not job.has_video:
         raise HTTPException(status_code=409, detail="视频尚未渲染完成")
     return FileResponse(job.video_path, media_type="video/mp4", filename=f"{job_id}.mp4")
